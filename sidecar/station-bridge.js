@@ -19,11 +19,14 @@
  */
 
 const DEFAULT_TIMEOUT_MS = 6000;
+// A full layout can take over six seconds to furnish, validate and publish.
+// Wait for its receipt without dispatching the mutation a second time.
+const BUILD_TIMEOUT_MS = 15000;
 
 function makeStationBridge(opts) {
   opts = opts || {};
   const emit = opts.emit || (() => {});
-  const timeoutMs = Number(opts.timeoutMs) || DEFAULT_TIMEOUT_MS;
+  const timeoutMs = Number(opts.timeoutMs);
   // Injected so tests can drive ids without guessing. No clock here on purpose: nothing in this file needs
   // wall time, and a literal Date.now() would make the module non-deterministic for no benefit.
   const newId = opts.newId || (() => require('node:crypto').randomUUID());
@@ -36,7 +39,8 @@ function makeStationBridge(opts) {
      hangs: an unattended station resolves ok:false once the timeout lapses. `o.timeoutMs` gives one verb a longer wait
      (a provider key the page proves with a live call before it keeps it). */
   function request(verb, args, o) {
-    const waitMs = (o && Number(o.timeoutMs)) || timeoutMs;
+    const waitMs = (o && Number(o.timeoutMs)) || timeoutMs ||
+      (verb === 'station.build' ? BUILD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
     const id = String(newId());
     return new Promise(resolve => {
       const settle = out => {

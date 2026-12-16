@@ -20,6 +20,32 @@ const { makeStationBridge } = require('../sidecar/station-bridge.js');
     assert.equal(bridge.inFlight(), 0, 'a settled command is no longer in flight');
   }
 
+  // A full layout may finish after the ordinary command deadline.
+  {
+    const sent = [];
+    let deadline, expire;
+    const bridge = makeStationBridge({
+      emit: (_, command) => sent.push(command),
+      setTimeout(fn, ms) { deadline = ms; expire = fn; },
+      clearTimeout() {}
+    });
+    const build = bridge.request('station.build', { planId: 'layout' });
+    assert.equal(deadline, 15000);
+    assert.equal(sent.length, 1);
+    bridge.ack(sent[0].id, { ok: true, result: { built: true } });
+    assert.equal((await build).result.built, true);
+    const missing = bridge.request('station.build', {}, { timeoutMs: 250 });
+    assert.equal(deadline, 250);
+    expire();
+    assert.equal((await missing).ok, false);
+    assert.equal(bridge.ack(sent[1].id, { ok: true }), false);
+    const read = bridge.request('station.status');
+    assert.equal(deadline, 6000);
+    expire();
+    assert.equal((await read).ok, false);
+    assert.equal(sent.length, 3, 'no commands were retried');
+  }
+
   // ---- the page refuses ----
   {
     const bridge = makeStationBridge({ newId: () => 'id-2' });
