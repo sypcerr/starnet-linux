@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/linux-desktop.yml'
       - 'scripts/**'
+      - 'test/linux-package.sh'
+      - 'test/keepawake.test.js'
+      - 'test/update-center-truth.test.js'
       - 'test/parent-watch.test.js'
       - 'test/prepare-node.test.js'
       - 'src-tauri/**'
@@ -25,6 +28,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  package-check:
+    name: Installer and CLI on ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:13-slim', 'ubuntu:26.04']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            bin
+            scripts
+            test/linux-package.sh
+          sparse-checkout-cone-mode: false
+      - run: docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo "${{ matrix.image }}" bash test/linux-package.sh
+
   ubuntu:
     name: Build and boot on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -48,6 +70,11 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev libayatana-appindicator3-dev \
             librsvg2-dev libdbus-1-dev libxdo-dev patchelf dpkg xvfb xauth dbus-x11 \
             desktop-file-utils gstreamer1.0-plugins-good zenity xdg-utils
+      - name: Check installer, CLI and desktop settings
+        run: |
+          bash test/linux-package.sh
+          node test/keepawake.test.js
+          node test/update-center-truth.test.js
       - name: Build Linux packages
         run: ./scripts/build-linux.sh
       - name: Smoke-test native user-local installation

@@ -10,6 +10,16 @@ This independent, unofficial fork is based on upstream **v0.16.0**. It uses the 
 - Ubuntu 22.04/24.04 packaged GUI smoke and Debian 12/Fedora 44 compile/package checks are configured in [Linux desktop CI](../.github/workflows/linux-desktop.yml); consult the actual run outcomes. Provider sign-in, real-model calls, MCP, voice quality and ARM64 are not fully validated.
 - Linux updates are manual. This fork is not an official StarNet distribution.
 
+## Desktop behavior
+
+**Keep Computer Awake** requests suspend inhibition from GNOME Session Manager or the freedesktop power manager used by KDE. The request belongs to the running app and survives minimizing to the tray. Disable it or quit to release it. If the desktop power manager restarts, reopen Settings and enable the option again. Screen locking and an explicit sleep command are separate from idle suspend.
+
+**Updates** are manual. Back up your workspaces and quit StarNet before switching builds. For an AppImage, replace the executable. For a user-local install, move the previous launcher out of `${XDG_DATA_HOME:-$HOME/.local/share}/applications` before installing a newer version. Keep the prior version directory and launcher backup until the new version starts successfully.
+
+## Package regression checks
+
+Run `bash test/linux-package.sh` with Bash, dpkg and coreutils. It creates a temporary DEB and tests validation failure, retry, overwrite protection, paths containing spaces and CLI runtime selection. These checks passed in x86_64 containers on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04. For GUI startup results, see the separate [desktop workflow](../.github/workflows/linux-desktop.yml). Physical sleep behavior needs testing on a desktop session.
+
 ## Build prerequisites
 
 Use Node.js **22.x** (e.g. with nvm), a current stable Rust toolchain, Git and enough free disk space. Install dependencies appropriate to your distribution. The commands below are starting points; only CachyOS x86_64 has been tested.

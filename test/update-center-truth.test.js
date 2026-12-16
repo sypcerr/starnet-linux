@@ -27,8 +27,9 @@ function launch(store, opts) {
     static now() { return clock.t; }
   } : Date;
   let openBody = null;
-  const invoke = async cmd => {
-    if (cmd === 'starnet_update_status') return { desktop: true, currentVersion: o.current || '0.13.1', pending: o.pending || null };
+  const invoke = async (cmd, args) => {
+    if (cmd === 'open_external_url') o.opened.push(args.url);
+    if (cmd === 'starnet_update_status') return { desktop: true, manualOnly: !!o.manualOnly, currentVersion: o.current || '0.13.1', pending: o.pending || null };
     if (cmd === 'starnet_update_check') {
       // The native check stamps the same clock updates.js reads, so a controlled clock moves nextCheckAt too.
       const now = clock ? clock.t : Date.now();
@@ -78,6 +79,19 @@ function launch(store, opts) {
 }
 
 (async () => {
+  for (const store of [new Map(), new Map([['starnet.updates.v1', JSON.stringify({ autoCheck: true, availableVersion: '1.0.0' })]])]) {
+    const opened = [];
+    const linux = launch(store, { manualOnly: true, opened });
+    await linux.init();
+    const body = linux.open();
+    await linux.updates.check(true);
+    body.click('#up-manual-foot');
+    await tick();
+    A.eq(linux.checks.length, 0, 'manual Linux updates skip startup, opening and explicit checks');
+    A.eq(linux.timers.size, 0, 'manual mode has no retry timer');
+    A.ok(!linux.updates.settingsHtml().includes('set-updates-auto'), 'manual mode hides automatic updates');
+    A.eq(opened[0], 'https://github.com/sypcerr/starnet-linux/blob/linux/docs/LINUX.md', 'manual mode opens the Linux guide');
+  }
   // ---- the report: found, toast missed, restart → must re-arm immediately ----
   {
     const store = new Map();

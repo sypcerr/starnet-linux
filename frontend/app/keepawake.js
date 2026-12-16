@@ -54,7 +54,7 @@ const KeepAwake = (() => {
       lastStatus = browserStatus(requested);
       return Object.assign({}, lastStatus);
     }
-    if (!opts.force && requested === lastRequested) return Object.assign({}, lastStatus, { requested });
+    if (!opts.force && requested === lastRequested && lastStatus.enabled === requested) return Object.assign({}, lastStatus, { requested });
 
     lastRequested = requested;
     try {

@@ -47,6 +47,11 @@ const KeepAwake = require('../frontend/app/keepawake.js');
   A.eq(calls[1].cmd, KeepAwake._internals.STATUS_COMMAND, 'status uses the read-only command');
   A.eq(status.enabled, true, 'status response is normalized');
 
+  const lost = { __TAURI__: { core: { invoke: async () => ({ desktop: true, supported: true, enabled: false }) } } };
+  await KeepAwake.status({ win: lost });
+  const restored = await KeepAwake.apply(true, { win: desktopWin });
+  A.eq(restored.enabled, true, 'a lost native assertion can be acquired again');
+
   const failingWin = {
     __TAURI__: {
       core: {

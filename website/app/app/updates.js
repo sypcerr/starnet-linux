@@ -11,6 +11,7 @@ const Updates = (() => {
   // store keyed by the unchanged bundle id — both OUTSIDE the app bundle the installer replaces).
   // Kept in sync with tauri.conf.json plugins.updater.endpoints[0] (same repo, /releases/latest).
   const RELEASES_PAGE = 'https://github.com/androoAGI/starnet-releases/releases/latest';
+  const LINUX_GUIDE = 'https://github.com/sypcerr/starnet-linux/blob/linux/docs/LINUX.md';
   const CORE = (typeof UpdateCore !== 'undefined') ? UpdateCore : null;
   const TAURI = (typeof window !== 'undefined' && window.__TAURI__ && window.__TAURI__.core) ? window.__TAURI__.core : null;
   const invoke = (cmd, args) => TAURI.invoke(cmd, args || {});
@@ -32,6 +33,7 @@ const Updates = (() => {
   let sessionCheckAt = 0;
   let state = {
     desktop: !!TAURI,
+    manualOnly: false,
     phase: TAURI ? 'idle' : 'unsupported',
     currentVersion: '',
     target: '',
@@ -146,6 +148,15 @@ const Updates = (() => {
       state.desktop = !!r.desktop;
       state.currentVersion = r.currentVersion || '';
       state.target = r.target || '';
+      state.manualOnly = !!r.manualOnly;
+      if (state.manualOnly) {
+        clearTimeout(timer);
+        state.phase = 'manual';
+        state.error = '';
+        state.update = null;
+        emit();
+        return snapshot();
+      }
       if (r.pending && isSkipped(r.pending)) {
         state.update = null;
         state.phase = 'skipped';
@@ -165,6 +176,7 @@ const Updates = (() => {
   }
 
   function schedule() {
+    if (state.manualOnly) return;
     clearTimeout(timer);
     if (!CORE) return;
     const now = Date.now();
@@ -182,6 +194,7 @@ const Updates = (() => {
   }
 
   function runLoop(reason) {
+    if (state.manualOnly) return;
     if (!CORE) return;
     const action = CORE.nextAction({
       settings: prefs,
@@ -196,7 +209,7 @@ const Updates = (() => {
   }
 
   async function check(manual, reason) {
-    if (!TAURI || !CORE || busy) return snapshot();
+    if (state.manualOnly || !TAURI || !CORE || busy) return snapshot();
     busy = true;
     sessionCheckAt = Date.now();
     state.phase = 'checking';
@@ -532,6 +545,10 @@ const Updates = (() => {
   }
 
   function settingsHtml() {
+    if (state.manualOnly) {
+      return '<h4 class="ms-h">UPDATES</h4><div class="up-mini"><span>Manual Linux updates</span>' +
+        '<button class="bb sm" id="set-updates-open">UPDATE CENTER</button></div>';
+    }
     const auto = prefs.autoCheck !== false;
     return '<h4 class="ms-h">UPDATES</h4>' +
       '<div class="up-mini">' +
@@ -565,6 +582,12 @@ const Updates = (() => {
   }
 
   function html() {
+    if (state.manualOnly) {
+      return '<div class="up-center"><div class="up-head"><b>LINUX · MANUAL UPDATES</b>' +
+        '<span>current v' + esc(state.currentVersion) + '</span></div>' +
+        '<p>Close StarNet before switching builds. Back up your workspaces and follow the Linux installation guide.</p>' +
+        '<button class="bb sm" id="up-manual-foot">OPEN LINUX GUIDE</button></div>';
+    }
     if (!TAURI) {
       return '<div class="fb-empty">DESKTOP UPDATES ARE AVAILABLE IN THE PACKAGED STARNET APP.<br><span>This browser preview cannot install native releases.</span></div>';
     }
@@ -635,6 +658,10 @@ const Updates = (() => {
 
   // Open the releases page in the system browser — same invoke-with-fallback pattern app.js uses.
   function openReleasesPage() {
+    if (state.manualOnly) {
+      return invoke('open_external_url', { url: LINUX_GUIDE }).catch(() =>
+        notify('Open the Linux guide in your browser: ' + LINUX_GUIDE, 'warn'));
+    }
     try {
       if (TAURI && typeof TAURI.invoke === 'function') {
         TAURI.invoke('open_external_url', { url: RELEASES_PAGE }).catch(() => {

@@ -429,10 +429,15 @@ impl KeepAwakeState {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+mod linux_awake;
+#[cfg(target_os = "linux")]
+use linux_awake::KeepAwakeState;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 struct KeepAwakeState;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 impl KeepAwakeState {
     fn new() -> Self {
         Self
@@ -457,6 +462,7 @@ impl KeepAwakeState {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UpdateStatus {
+    manual_only: bool,
     desktop: bool,
     current_version: String,
     target: Option<String>,
@@ -4562,10 +4568,7 @@ async fn starnet_open_artifact(
         .map_err(|e| format!("Failed to open artifact: {e}"))?;
 
     #[cfg(all(unix, not(target_os = "macos")))]
-    Command::new("xdg-open")
-        .arg(&artifact)
-        .spawn()
-        .map_err(|e| format!("Failed to open artifact: {e}"))?;
+    xdg_open(artifact).await?;
 
     Ok(())
 }
@@ -4625,17 +4628,17 @@ async fn starnet_reveal_path(
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
-    Command::new("xdg-open")
-        .arg(if is_dir {
-            artifact.clone()
+    {
+        let folder = if is_dir {
+            artifact
         } else {
             artifact
                 .parent()
                 .map(Path::to_path_buf)
                 .ok_or_else(|| "artifact has no containing folder".to_string())?
-        })
-        .spawn()
-        .map_err(|e| format!("Failed to reveal artifact: {e}"))?;
+        };
+        xdg_open(folder).await?;
+    }
 
     Ok(())
 }
@@ -4936,9 +4939,25 @@ mod csp_pin_tests {
     }
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
+async fn xdg_open(target: PathBuf) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let status = Command::new("xdg-open")
+            .arg(target)
+            .status()
+            .map_err(|e| format!("Could not start xdg-open: {e}"))?;
+        if !status.success() {
+            return Err(format!("xdg-open failed ({status}). Check your default application."));
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Could not wait for xdg-open: {e}"))?
+}
+
 /// Open an OAuth/device-auth URL in the user's default system browser.
 #[tauri::command]
-fn open_external_url(state: State<AppState>, url: String) -> Result<(), String> {
+async fn open_external_url(state: State<'_, AppState>, url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
         return Err("Only http(s) URLs can be opened externally".to_string());
@@ -4965,10 +4984,7 @@ fn open_external_url(state: State<AppState>, url: String) -> Result<(), String> 
 
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        Command::new("xdg-open")
-            .arg(trimmed)
-            .spawn()
-            .map_err(|e| format!("Failed to open browser: {e}"))?;
+        xdg_open(PathBuf::from(trimmed)).await?;
     }
 
     Ok(())
@@ -5009,9 +5025,9 @@ fn starnet_toggle_fullscreen(app: AppHandle) -> Result<bool, String> {
 /// Prevent idle system sleep while StarNet is open. This does not force the
 /// display to stay on; it only keeps scheduled tasks from being paused by OS sleep.
 #[tauri::command]
-fn starnet_set_keep_awake(
+async fn starnet_set_keep_awake(
     enabled: bool,
-    state: State<AppState>,
+    state: State<'_, AppState>,
 ) -> Result<KeepAwakeStatus, String> {
     state
         .keep_awake
@@ -5022,7 +5038,7 @@ fn starnet_set_keep_awake(
 
 /// Read the current native keep-awake state without changing the OS assertion.
 #[tauri::command]
-fn starnet_keep_awake_status(state: State<AppState>) -> Result<KeepAwakeStatus, String> {
+async fn starnet_keep_awake_status(state: State<'_, AppState>) -> Result<KeepAwakeStatus, String> {
     Ok(state
         .keep_awake
         .lock()
@@ -5044,6 +5060,7 @@ fn starnet_update_status(
         .as_ref()
         .map(update_metadata);
     Ok(UpdateStatus {
+        manual_only: cfg!(target_os = "linux"),
         desktop: true,
         current_version: app.package_info().version.to_string(),
         target: tauri_plugin_updater::target(),

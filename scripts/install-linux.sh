@@ -25,7 +25,9 @@ if [[ "$dest" =~ [\"\$\`\%] || "$dest" == *$'\n'* ]]; then
 fi
 mkdir -p -- "$prefix" "$apps"
 stage="$(mktemp -d "$prefix/.starnet-install-XXXXXXXX")"
-trap 'rm -rf -- "$stage"' EXIT
+launcher_stage="$(mktemp -d "$apps/.starnet-launcher-XXXXXXXX")" || { rmdir "$stage"; exit 1; }
+trap 'rm -rf -- "$stage" "$launcher_stage"' EXIT
+temporary_entry="$launcher_stage/starnet.desktop"
 dpkg-deb -x "$package" "$stage"
 [[ -x "$stage/usr/bin/skynet-desktop" && -x "$stage/usr/bin/starnet-node" && -f "$stage/usr/lib/StarNet/sidecar/index.js" ]] || { echo "Unexpected StarNet package layout." >&2; exit 1; }
 if ldd "$stage/usr/bin/skynet-desktop" | grep -q 'not found'; then
@@ -35,8 +37,7 @@ if ldd "$stage/usr/bin/skynet-desktop" | grep -q 'not found'; then
 fi
 icon="usr/share/icons/hicolor/128x128/apps/skynet-desktop.png"
 [[ -f "$stage/$icon" ]] || { echo "Missing app icon." >&2; exit 1; }
-mv -- "$stage" "$dest"
-cat > "$entry" <<DESKTOP
+cat > "$temporary_entry" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=StarNet
@@ -47,5 +48,12 @@ Terminal=false
 Categories=Development;
 StartupWMClass=skynet-desktop
 DESKTOP
-if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$entry"; fi
+if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$temporary_entry"; fi
+# Never merge two concurrent installs or replace an existing launcher.
+mv -Tn -- "$stage" "$dest"
+if [[ -d "$stage" ]]; then echo "Already installed: $dest" >&2; exit 1; fi
+if ! ln -T -- "$temporary_entry" "$entry"; then
+  mv -T -- "$dest" "$stage"
+  exit 1
+fi
 printf 'Installed StarNet %s at %s\nOpen StarNet from your desktop application menu.\n' "$version" "$dest"
