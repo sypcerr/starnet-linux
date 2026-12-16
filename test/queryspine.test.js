@@ -88,6 +88,20 @@ async function rejects(p, label) {
   A.ok(!published.some(s => s.hasData && s.data && s.data.revision === 'before-mutation'),
     'the obsolete response is never published as shared resource truth');
 
+  // The Routines panel opens after a stop while a widget poll is still pending.
+  let finishPoll;
+  Q._setGetForTest(() => new Promise(resolve => { finishPoll = resolve; }));
+  const poll = Q.refresh('cron');
+  await Promise.resolve();
+  Q._setGetForTest(async () => ({ jobs: [], halted: true }));
+  Q.invalidate('cron');
+  const panel = await Q.refresh('cron');
+  A.eq(panel.data.halted, true, 'the panel sees a stop that happened after the poll started');
+  finishPoll({ jobs: [], halted: false });
+  await poll;
+  A.eq(Q.state('cron').data.halted, true, 'the delayed widget poll cannot erase the stop');
+  Q._resetForTest();
+
   // Invalidation keeps last-good for display but forces the next ordinary read to the wire.
   Q.define('invalidate', { path: '/invalidate', ttlMs: 1000 });
   calls = 0;
