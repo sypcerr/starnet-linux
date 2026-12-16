@@ -157,6 +157,19 @@ const flatName = (i) => 'sample_' + String(i).padStart(4, '0') + '_with_a_long_d
     // the real runner with a spawn of the row's own, and a store over it
     const storeOver = (spawnIt, extra) => makeCheckpointStore(Object.assign({ fs, pathMod: path, root: ROOT, clock, keep: 50,
       runGit: makeCheckpointGitRunner({ spawn: spawnIt, clock: { now: () => Date.now() }, timeoutMs: 60000 }) }, extra || {}));
+    // For the interrupted call only, hold a real Git on an open stdin pipe.
+    // A normal short read can exit before the parent gets scheduled to kill it.
+    // Control and retry calls still execute the requested verb and arguments.
+    const killing = () => {
+      const state = { when: null, killed: 0 };
+      const st = storeOver((file, argv, options) => {
+        if (!state.when || !state.when(argv)) return launchSpawn(file, argv, options);
+        const child = launchSpawn(file, ['hash-object', '--stdin'], { ...options, stdio: ['pipe', 'pipe', 'pipe'] });
+        if (child.kill()) state.killed++;
+        return child;
+      });
+      return { state, st };
+    };
     const configFile = (aid, text) => { const file = path.join(BASE, aid + '-gitconfig'); fs.writeFileSync(file, text); return file; };
     const withGlobal = (file) => (f, argv, options) => launchSpawn(f, argv, Object.assign({}, options, { env: Object.assign({}, process.env, { GIT_CONFIG_GLOBAL: file }) }));
     {
@@ -335,15 +348,6 @@ const flatName = (i) => 'sample_' + String(i).padStart(4, '0') + '_with_a_long_d
       // asked through a negation still says so (a rule that re-includes is not one that ignores). kl5: a line a kill cut off counts for nothing (the real
       // Git's answer cut, as a pipe read to a kill gives it). klc klu klf: the Git calls of this repair, killed: refused, and the next try goes ahead both ways. kcap: through the
       // real capped runner, that longer answer past its limit is asked in halves, and one name past it is no answer
-      const killing = () => {
-        const state = { when: null, killed: 0 };
-        const st = storeOver((file, argv, options) => {
-          const child = launchSpawn(file, argv, options);
-          if (state.when && state.when(argv)) { state.killed++; try { process.kill(child.pid); } catch (_) {} }
-          return child;
-        });
-        return { state: state, st: st };
-      };
       for (const [aid, name, tracked] of [['kl1', 'keep.env', 'keep.env'], ['kl1b', 'logs', 'logs/a.txt']]) row(aid, async ({ refusedClean }) => {
         const wt = path.join(ROOT, aid), { state, st } = killing();
         put(path.join(wt, 'app.js'), 'v0\n');
@@ -576,11 +580,7 @@ const flatName = (i) => 'sample_' + String(i).padStart(4, '0') + '_with_a_long_d
       });
       row('atnk', async () => {
         const aid = 'atnk', wt = path.join(ROOT, aid), file = path.join(wt, 'app.js');
-        const state = { when: null, killed: 0 }, st = storeOver((f, argv, options) => {
-          const child = launchSpawn(f, argv, options);
-          if (state.when && state.when(argv)) { state.killed++; try { process.kill(child.pid); } catch (_) {} }
-          return child;
-        });
+        const { state, st } = killing();
         fs.mkdirSync(gitDirOf(aid), { recursive: true });
         put(file, 'v0\n');
         await gitRun(shadowOf(aid).concat(['init', '-q']), { cwd: wt });
@@ -701,19 +701,15 @@ const flatName = (i) => 'sample_' + String(i).padStart(4, '0') + '_with_a_long_d
         await refusedClean(st, aid, wt, t, 'uncaptured_check_failed', /your Git reads an attributes file of its own/, 'oldsys, a rewind to a row an older store wrote, under the system\'s attributes file');
       });
       row('oldk', async ({ twoCalls, refusedClean }) => {
-        const aid = 'oldk', wt = path.join(ROOT, aid), state = { killed: 0, on: true };
-        const st = storeOver((f, argv, options) => {
-          const child = launchSpawn(f, argv, options);
-          if (state.on && argv.includes('var')) { state.killed++; try { process.kill(child.pid); } catch (_) {} }
-          return child;
-        });
+        const aid = 'oldk', wt = path.join(ROOT, aid), { state, st } = killing();
+        state.when = argv => argv.includes('var');
         put(path.join(wt, 'app.js'), 'v0\n');
         const t = await older(aid, wt, 'T, under no pin');
         put(path.join(wt, 'app.js'), 'v1, no snapshot took this\n');
         await store.listResilient(aid);
         await refusedClean(st, aid, wt, t, 'uncaptured_check_failed', /could not read what the restore point says/, 'oldk, a rewind to an older row, where Git keeps its system file killed from outside');
         A.ok(state.killed > 0, 'fixture (oldk): that Git was killed');
-        state.on = false;
+        state.when = null;
         await twoCalls(st, aid, wt, t, 'oldk, the next try');
       });
       row('oldcap', async ({ cut, refusedClean }) => {
