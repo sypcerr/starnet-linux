@@ -18,7 +18,7 @@ This independent, unofficial fork is based on upstream **v0.16.0**. It uses the 
 
 ## Package regression checks
 
-Run `bash test/linux-package.sh` with Bash, dpkg and coreutils. It creates a temporary DEB and tests validation failure, retry, overwrite protection, paths containing spaces and CLI runtime selection. These checks passed in x86_64 containers on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04. For GUI startup results, see the separate [desktop workflow](../.github/workflows/linux-desktop.yml). Physical sleep behavior needs testing on a desktop session.
+Run `bash test/linux-package.sh` with Bash, dpkg and coreutils. It creates a temporary DEB and tests validation failure, retry, overwrite protection, paths containing spaces and CLI runtime selection. These checks passed in x86_64 containers on Arch Linux, Fedora 44, Debian 12 and 13, and Ubuntu 22.04, 24.04 and 26.04. For GUI startup results, see the separate [desktop workflow](../.github/workflows/linux-desktop.yml). Physical sleep behavior needs testing on a desktop session.
 
 ## Build prerequisites
 

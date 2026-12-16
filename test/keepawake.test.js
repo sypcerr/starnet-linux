@@ -71,6 +71,32 @@ const KeepAwake = require('../frontend/app/keepawake.js');
   }
   A.eq(failed, true, 'native failures reject so the UI can roll back');
 
+  const settings = { keepComputerAwake: false };
+  let saved = 0;
+  let change;
+  const toggle = { addEventListener(event, handler) { if (event === 'change') change = handler; } };
+  global.window = lost;
+  try {
+    KeepAwake.bindToggle(toggle, {
+      settings,
+      save: () => { saved++; },
+      sfx: () => {},
+      sync: async () => ({ enabled: false, supported: true, message: 'Power manager unavailable' })
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    A.eq(toggle.checked, false, 'initial checkbox shows the native state');
+    toggle.checked = true;
+    const pending = change();
+    A.eq(toggle.disabled, true, 'the toggle waits for native confirmation');
+    A.eq(saved, 0, 'pending requests are never persisted as active');
+    await pending;
+    A.eq(toggle.checked, false, 'a refused power request clears the checkbox');
+    A.eq(settings.keepComputerAwake, false, 'a refused request remains off in storage');
+    A.eq(toggle.disabled, false, 'a temporary failure allows another attempt');
+  } finally {
+    delete global.window;
+  }
+
   A.report('keepawake.test');
 })().catch(err => {
   console.error(err && err.stack ? err.stack : err);

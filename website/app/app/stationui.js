@@ -9169,28 +9169,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     const awakeToggle = host.querySelector('#set-awake');
     if (awakeToggle && awakeDesktop) {
-      awakeToggle.disabled = true;
-      const paintAwake = status => {
-        awakeToggle.checked = !!status.enabled;
-        awakeToggle.disabled = !status.supported;
-        if (status.message) awakeToggle.title = status.message;
-      };
-      KeepAwake.status().then(paintAwake).catch(() => { awakeToggle.disabled = false; });
-      awakeToggle.addEventListener('change', async () => {
-        const desired = awakeToggle.checked;
-        awakeToggle.disabled = true;
-        sfx('click');
-        const status = await syncKeepAwake(desired, { force: true });
-        if (!status) {
-          awakeToggle.checked = !!s.keepComputerAwake;
-          awakeToggle.disabled = false;
-          return;
-        }
-        paintAwake(status);
-        s.keepComputerAwake = status.enabled;
-        save();
-        if (desired !== status.enabled) sfx('bad');
-      });
+      KeepAwake.bindToggle(awakeToggle, { settings: s, save, sfx, sync: syncKeepAwake });
     }
     // Native startup/tray choices + live background explainer. The OS registration, persisted preferences, and
     // armed-work snapshot are all read back from the desktop shell before controls claim a state.

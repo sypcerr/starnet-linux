@@ -78,7 +78,33 @@ const KeepAwake = (() => {
     return Object.assign({}, lastStatus);
   }
 
+  function bindToggle(toggle, { settings, save, sfx, sync }) {
+    function paint(native) {
+      toggle.checked = native.enabled;
+      toggle.disabled = !native.supported;
+      toggle.title = native.message || '';
+    }
+    toggle.disabled = true;
+    status().then(paint).catch(() => { toggle.disabled = false; });
+    toggle.addEventListener('change', async () => {
+      const desired = toggle.checked;
+      toggle.disabled = true;
+      sfx('click');
+      const native = await sync(desired, { force: true });
+      if (!native) {
+        toggle.checked = !!settings.keepComputerAwake;
+        toggle.disabled = false;
+        return;
+      }
+      paint(native);
+      settings.keepComputerAwake = native.enabled;
+      save();
+      if (desired !== native.enabled) sfx('bad');
+    });
+  }
+
   return {
+    bindToggle,
     apply,
     status,
     isDesktop,
