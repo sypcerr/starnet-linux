@@ -498,7 +498,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       SFX.on = !!s.sound;
       if (SFX.setAmbience) SFX.setAmbience(s.soundHum, s.soundHeartbeat);
     }
-    syncKeepAwake(!!s.keepComputerAwake);
+    const requested = !!s.keepComputerAwake;
+    syncKeepAwake(requested).then(status => {
+      if (!status || !status.desktop || requested !== !!s.keepComputerAwake || status.enabled === requested) return;
+      s.keepComputerAwake = status.enabled;
+      save();
+      const toggle = document.getElementById('set-awake');
+      if (toggle) toggle.checked = status.enabled;
+    });
   }
 
   function syncKeepAwake(enabled, opts) {
@@ -9161,20 +9168,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }));
     }
     const awakeToggle = host.querySelector('#set-awake');
-    if (awakeToggle) awakeToggle.addEventListener('change', ev => {
-      const desired = !!ev.target.checked;
-      s.keepComputerAwake = desired;
-      save();
-      sfx('click');
-      syncKeepAwake(desired, { force: true }).then(status => {
-        if (!desired || !status || status.enabled) return;
-        s.keepComputerAwake = false;
-        save();
-        ev.target.checked = false;
-        notify(status.message || 'Keep Computer Awake could not be enabled on this desktop.', 'warn');
-        sfx('bad');
-      });
-    });
+    if (awakeToggle && awakeDesktop) {
+      KeepAwake.bindToggle(awakeToggle, { settings: s, save, sfx, sync: syncKeepAwake });
+    }
     // Native startup/tray choices + live background explainer. The OS registration, persisted preferences, and
     // armed-work snapshot are all read back from the desktop shell before controls claim a state.
     if (typeof Lifecycle !== 'undefined' && Lifecycle.isDesktop && Lifecycle.isDesktop()) {

@@ -31,7 +31,7 @@ A.ok(/let sidecar_port = free_port\(\);\s*\n\s*pin_config_csp\(&mut context\.con
   'main() pins the CSP loopback source to the sidecar port before building the app');
 A.ok(/let port = sidecar_port;/.test(mainRsCsp) && (mainRsCsp.match(/= free_port\(\)/g) || []).length === 1,
   'setup() spawns the sidecar on that SAME pinned port (one free_port call)');
-A.ok(/fn open_external_url\(state: State<AppState>, url: String\)[\s\S]{0,400}url_carries_api_token\(trimmed, &state\.api_token\)/.test(mainRsCsp),
+A.ok(/fn open_external_url\(state: State<'_, AppState>, url: String\)[\s\S]{0,400}url_carries_api_token\(trimmed, &state\.api_token\)/.test(mainRsCsp),
   'open_external_url refuses any URL carrying the master API token');
 const indexHtml = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
 A.eq((indexHtml.match(/<script\b(?![^>]*\bsrc=)[^>]*>\s*\S/gi) || []).length, 0, 'index.html has no inline <script> block');
